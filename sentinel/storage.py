@@ -1,0 +1,83 @@
+"""Server-specific watchlists and deduplication using SQLite."""
+import hashlib
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+def signature(ban: dict) -> str:
+    canonical = json.dumps(ban, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+class Store:
+    def __init__(self, filename: str):
+        self.db = sqlite3.connect(filename)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS channels (guild_id INTEGER PRIMARY KEY, channel_id INTEGER);
+            CREATE TABLE IF NOT EXISTS watches (
+              guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, username TEXT NOT NULL,
+              added_at TEXT NOT NULL, last_checked TEXT, fetched_at TEXT,
+              PRIMARY KEY(guild_id,profile_id)
+            );
+            CREATE TABLE IF NOT EXISTS known_bans (
+              guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
+              PRIMARY KEY(guild_id,profile_id,digest)
+            );
+        """)
+        self.db.commit()
+
+    def set_channel(self, guild_id, channel_id):
+        with self.db:
+            self.db.execute("INSERT INTO channels VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id", (guild_id, channel_id))
+
+    def channel(self, guild_id):
+        row = self.db.execute("SELECT channel_id FROM channels WHERE guild_id=?", (guild_id,)).fetchone()
+        return row["channel_id"] if row else None
+
+    def add(self, guild_id, profile):
+        profile_id = str(profile["id"])
+        with self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO watches VALUES (?,?,?,?,NULL,?)",
+                (guild_id, profile_id, str(profile.get("username") or profile_id),
+                 datetime.now(timezone.utc).isoformat(), profile.get("fetched_at"))
+            )
+            for ban in profile.get("bans") or []:
+                if isinstance(ban, dict):
+                    self.db.execute("INSERT OR IGNORE INTO known_bans VALUES (?,?,?)", (guild_id, profile_id, signature(ban)))
+
+    def watches(self):
+        return self.db.execute("SELECT * FROM watches ORDER BY guild_id,username").fetchall()
+
+    def watches_for(self, guild_id):
+        return self.db.execute("SELECT * FROM watches WHERE guild_id=? ORDER BY username", (guild_id,)).fetchall()
+
+    def by_name(self, guild_id, name):
+        return self.db.execute("SELECT * FROM watches WHERE guild_id=? AND lower(username)=lower(?)", (guild_id, name)).fetchone()
+
+    def remove(self, guild_id, profile_id):
+        with self.db:
+            self.db.execute("DELETE FROM watches WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
+            self.db.execute("DELETE FROM known_bans WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
+
+    def update(self, guild_id, profile):
+        profile_id = str(profile["id"])
+        new = []
+        with self.db:
+            for ban in profile.get("bans") or []:
+                if not isinstance(ban, dict):
+                    continue
+                result = self.db.execute("INSERT OR IGNORE INTO known_bans VALUES (?,?,?)",
+                                         (guild_id, profile_id, signature(ban)))
+                if result.rowcount:
+                    new.append(ban)
+            self.db.execute(
+                "UPDATE watches SET username=?,last_checked=?,fetched_at=? WHERE guild_id=? AND profile_id=?",
+                (str(profile.get("username") or profile_id),
+                 datetime.now(timezone.utc).isoformat(), profile.get("fetched_at"),
+                 guild_id, profile_id))
+        return new
+
+    def close(self):
+        self.db.close()
