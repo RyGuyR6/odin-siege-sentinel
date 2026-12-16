@@ -34,7 +34,7 @@ def ban_record_embed(username: str, ban: dict, fetched_at: str | None) -> discor
         value="Newly **observed** does not mean newly **issued**, currently active, or a confirmed cheating ban.",
         inline=False,
     )
-    embed.set_footer(text="ASGARD • RAVEN WATCH • STATS.CC PROFILE RECORD")
+    embed.set_footer(text="ASGARD • STATS.CC PROFILE RECORD")
     return embed
 
 
