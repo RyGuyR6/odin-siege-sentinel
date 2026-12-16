@@ -15,6 +15,7 @@ from .auto_refresh import maybe_auto_refresh
 from .detection import scan_watch
 from .freshness import freshness
 from .eligibility import eligible_wait, priority_refresh
+from .health import monitor_line, quota_summary, short_age
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
 
@@ -81,7 +82,15 @@ def create_bot():
         if not interaction.guild_id:
             return await private(interaction, "Use this in a server.")
         rows = store.watches_for(interaction.guild_id)
-        await public(interaction, "\n".join(r["username"] for r in rows[:50]) or "Watchlist is empty.")
+        info = store.monitor_health_for(interaction.guild_id)
+        lines = [
+            f"{row['username']} — last successful scan: {short_age(row['last_success'])}; "
+            f"provider data: {freshness(row['fetched_at'])}"
+            for row in info[:25]
+        ]
+        if len(info) > 25:
+            lines.append(f"...and {len(info) - 25} more. Use /health for monitoring details.")
+        await public(interaction, "\n".join(lines) or "Watchlist is empty.")
 
     @bot.tree.command(name="check", description="Inspect a watched player's ban records")
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
@@ -213,6 +222,29 @@ def create_bot():
                       f"Queued alerts: {pending_count}.\n"
                       f"Stats.cc data freshness (stale after 24h):\n{detail}")
 
+    @bot.tree.command(name="health", description="Show monitoring health, failures, and estimated Free-plan usage")
+    async def health(interaction: discord.Interaction):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this in a server.")
+        rows = store.monitor_health_for(interaction.guild_id)
+        failures = [r for r in rows if r["failure_count"]]
+        not_checked = [r for r in rows if not r["last_success"]]
+        day, month = store.auto_budget_usage()
+        lines = [
+            f"Monitor task: {'running' if monitor.is_running() else 'NOT RUNNING'}; "
+            f"alert delivery: {'running' if deliver_alerts.is_running() else 'NOT RUNNING'}.",
+            f"Watched players: {len(rows)}; profiles with failures: {len(failures)}; "
+            f"never successfully scanned: {len(not_checked)}; "
+            f"queued alerts: {store.pending_count(interaction.guild_id)}.",
+            quota_summary(day, month, len(store.watches()), poll_hours),
+            "Per-player health:"
+        ]
+        lines.extend(monitor_line(row) for row in rows[:12])
+        if len(rows) > 12:
+            lines.append(f"...and {len(rows) - 12} more profiles.")
+        text = "\n".join(lines)
+        await public(interaction, text[:1900])
+
     @bot.tree.error
     async def command_error(interaction, error):
         if isinstance(error, app_commands.MissingPermissions):
@@ -229,16 +261,22 @@ def create_bot():
             await asyncio.sleep(1.2)
             try:
                 detection = await scan_watch(api, store, row)
+                store.monitor_success(row["guild_id"], row["profile_id"])
                 log.debug("Profile %s checked: %s new record(s); %s",
                           row["profile_id"], len(detection.new_records),
                           freshness(detection.fetched_at))
+            except (StatsCCError, httpx.HTTPError, ValueError) as exc:
+                store.monitor_failure(row["guild_id"], row["profile_id"], exc)
+                log.warning("Profile check failed for %s: %s", row["profile_id"], exc)
+                continue
+            try:
                 result = await maybe_auto_refresh(
                     api, store, detection.profile, enabled=auto_refresh_enabled
                 )
                 if result not in ("fresh-or-unknown", "disabled"):
                     log.info("Auto refresh for %s: %s", row["profile_id"], result)
-            except (StatsCCError, httpx.HTTPError, discord.HTTPException, ValueError) as exc:
-                log.warning("Profile check failed for %s: %s", row["profile_id"], exc)
+            except (StatsCCError, httpx.HTTPError, ValueError) as exc:
+                log.warning("Auto refresh failed for %s (profile scan succeeded): %s", row["profile_id"], exc)
 
     @monitor.before_loop
     async def before_monitor():
