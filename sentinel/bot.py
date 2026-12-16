@@ -163,6 +163,8 @@ def create_bot():
     async def command_error(interaction, error):
         if isinstance(error, app_commands.MissingPermissions):
             await private(interaction, "Manage Server permission required.")
+        elif isinstance(error, app_commands.CommandOnCooldown):
+            await private(interaction, f"Please retry in {error.retry_after:.0f} seconds to respect API limits.")
         else:
             log.error("Command error: %s", error)
             await private(interaction, "Command failed; see server logs.")
