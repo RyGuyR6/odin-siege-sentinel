@@ -10,7 +10,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
-from .alerts import ban_record_embed
+from .alerts import ban_record_embed, test_alert_embed
 from .auto_refresh import maybe_auto_refresh
 from .detection import scan_watch
 from .freshness import freshness
@@ -222,13 +222,7 @@ def create_bot():
         if not isinstance(channel, discord.TextChannel) or channel.guild.id != interaction.guild_id:
             return await private(interaction, "Configured alert channel is not a valid server text channel.")
 
-        embed = discord.Embed(
-            title="🛡️ Asgard Siege Sentinel — Test Alert",
-            description="This is a **test notification only**. No player has been banned.",
-            color=discord.Color.gold(),
-        )
-        embed.add_field(name="Status", value="Notification delivery successful", inline=False)
-        embed.set_footer(text="TEST ONLY • No Stats.cc request • No ban records changed")
+        embed = test_alert_embed()
         try:
             await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
         except (discord.Forbidden, discord.HTTPException):
