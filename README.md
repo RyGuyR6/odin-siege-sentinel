@@ -113,3 +113,27 @@ Watch the usage dashboard and adjust POLL_HOURS if necessary.
 
 This does not enable a global individual-ban feed. Ban notification use
 remains subject to Stats.cc/Ubisoft permissions.
+
+
+## Monitoring dashboard and diagnostics
+
+Run `/health` (public) to see whether the scanning and delivery tasks are
+running, stored per-player scan failures, the latest successful scan, queued
+alerts, and a conservative estimate of regular polling usage. Run
+`/watchlist` for each watched player's last successful scheduled scan and
+provider data freshness. These are separate measures: a recent API check is
+**not** proof that Stats.cc's underlying data is up-to-date.
+
+Failures from scheduled profile scans are recorded per guild and profile in
+SQLite, survive restarts, and reset on the next successful scan. Errors from
+a *subsequent automatic update request* do not incorrectly mark the profile
+lookup as failed. `/health` shows actual **automatic** refresh attempts
+tracked in SQLite, but does not claim to know all API request usage; regular
+polling and manual Discord commands also consume Stats.cc quotas. The
+provider dashboard remains the authoritative usage source.
+
+The offline tests simulate a newly observed ban record, persisted
+notification, failed delivery, restart, acknowledgement, and
+deduplication—without sending Discord messages or using real player data.
+Passing those tests does not prove real ban transitions or live Discord
+delivery timing.
