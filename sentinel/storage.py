@@ -100,7 +100,7 @@ class Store:
     def pending(self, limit=50):
         return self.db.execute(
             """SELECT * FROM pending_alerts
-               ORDER BY queued_at,guild_id,profile_id,digest LIMIT ?""", (limit,)
+               ORDER BY attempts,queued_at,guild_id,profile_id,digest LIMIT ?""", (limit,)
         ).fetchall()
 
     def pending_count(self, guild_id):
