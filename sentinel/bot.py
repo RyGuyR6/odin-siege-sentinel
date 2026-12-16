@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from .alerts import ban_record_embed
 from .detection import scan_watch
 from .freshness import freshness
+from .eligibility import eligible_wait, priority_refresh
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
 
@@ -135,6 +136,21 @@ def create_bot():
             return await private(interaction, f"Already requested a refresh recently. Try again in {int(wait // 60) + 1} minutes.")
         await interaction.response.defer(ephemeral=False)
         try:
+            # A profile GET is quota-counted; config GET is cached and quota-free.
+            # Check timestamps before sending the quota-counted POST.
+            profile = await api.get_profile(row["profile_id"], by_id=True)
+            if str(profile["id"]) != str(row["profile_id"]):
+                return await private(interaction, "Profile ID mismatch; no refresh requested.")
+            normal, priority = await api.update_intervals()
+            interval = priority if priority_refresh(profile) else normal
+            remaining = eligible_wait(profile, interval)
+            if remaining > 0:
+                return await private(
+                    interaction,
+                    f"Stats.cc refreshed this profile recently. Estimated eligibility in "
+                    f"{(remaining + 59) // 60} minute(s), based on updated_at and Stats.cc config. "
+                    "An already-queued refresh may extend this wait."
+                )
             await api.request_profile_update(row["profile_id"])
             store.mark_update_requested(row["profile_id"])
             await public(
