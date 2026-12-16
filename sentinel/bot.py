@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import json
 
 import discord
 import httpx
@@ -11,6 +12,7 @@ from dotenv import load_dotenv
 
 from .alerts import ban_record_embed
 from .detection import scan_watch
+from .freshness import freshness
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
 
@@ -110,7 +112,7 @@ def create_bot():
             await private(
                 interaction,
                 f"{profile.get('username') or username}: {len(bans)} existing ban record(s). "
-                f"Stats.cc fetched_at: {fetched}. "
+                f"Stats.cc fetched_at: {fetched} ({freshness(fetched)}). "
                 "This only rereads stored Stats.cc data; it does not force a Ubisoft refresh "
                 "or update the watchlist's ban baseline."
             )
@@ -156,8 +158,15 @@ def create_bot():
     async def status(interaction: discord.Interaction):
         if not interaction.guild_id:
             return await private(interaction, "Use this in a server.")
-        count = len(store.watches_for(interaction.guild_id))
-        await private(interaction, f"Watching {count} players, polling every {poll_hours:g} hours. Source may be stale.")
+        rows = store.watches_for(interaction.guild_id)
+        pending_count = store.pending_count(interaction.guild_id)
+        stale = [f"{row['username']}: {freshness(row['fetched_at'])}" for row in rows
+                 if not freshness(row["fetched_at"]).startswith("Fresh")]
+        detail = ("\\n".join(stale[:8]) if stale else "No stale profiles among stored timestamps.")
+        await private(interaction,
+                      f"Watching {len(rows)} players, polling every {poll_hours:g} hours. "
+                      f"Queued alerts: {pending_count}.\\n"
+                      f"Stats.cc data freshness (stale after 24h):\\n{detail}")
 
     @bot.tree.error
     async def command_error(interaction, error):
@@ -175,20 +184,46 @@ def create_bot():
             await asyncio.sleep(1.2)
             try:
                 detection = await scan_watch(api, store, row)
-                channel_id = store.channel(row["guild_id"])
-                channel = bot.get_channel(channel_id) if channel_id else None
-                if not channel:
-                    continue
-                for ban in detection.new_records:
-                    await channel.send(
-                        embed=ban_record_embed(detection.username, ban, detection.fetched_at),
-                        allowed_mentions=discord.AllowedMentions.none()
-                    )
+                log.debug("Profile %s checked: %s new record(s); %s",
+                          row["profile_id"], len(detection.new_records),
+                          freshness(detection.fetched_at))
             except (StatsCCError, httpx.HTTPError, discord.HTTPException, ValueError) as exc:
                 log.warning("Profile check failed for %s: %s", row["profile_id"], exc)
 
     @monitor.before_loop
     async def before_monitor():
+        await bot.wait_until_ready()
+
+    @tasks.loop(minutes=5)
+    async def deliver_alerts():
+        """Retry persisted notifications, including after a restart or failed send."""
+        for alert in store.pending(limit=50):
+            channel_id = store.channel(alert["guild_id"])
+            if channel_id is None:
+                store.delivery_failed(alert, "No alert channel configured")
+                continue
+            try:
+                channel = bot.get_channel(channel_id)
+                if channel is None:
+                    channel = await bot.fetch_channel(channel_id)
+                if not isinstance(channel, discord.TextChannel) or channel.guild.id != alert["guild_id"]:
+                    raise ValueError("Configured alert channel is invalid")
+                await channel.send(
+                    embed=ban_record_embed(
+                        alert["username"], json.loads(alert["ban_json"]),
+                        alert["fetched_at"]
+                    ),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                store.delivered(alert)
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException,
+                    ValueError, TypeError) as exc:
+                store.delivery_failed(alert, exc)
+                log.warning("Alert delivery failed for guild %s, profile %s: %s",
+                            alert["guild_id"], alert["profile_id"], exc)
+
+    @deliver_alerts.before_loop
+    async def before_deliver_alerts():
         await bot.wait_until_ready()
 
     @bot.event
@@ -197,6 +232,8 @@ def create_bot():
         if not monitor.is_running():
             monitor.change_interval(hours=poll_hours)
             monitor.start()
+        if not deliver_alerts.is_running():
+            deliver_alerts.start()
 
     async def setup_hook():
         if guild_setting:

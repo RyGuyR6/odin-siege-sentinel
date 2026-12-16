@@ -24,6 +24,13 @@ class Store:
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               PRIMARY KEY(guild_id,profile_id,digest)
             );
+            CREATE TABLE IF NOT EXISTS pending_alerts (
+              guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
+              username TEXT NOT NULL, ban_json TEXT NOT NULL, fetched_at TEXT,
+              queued_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+              last_error TEXT,
+              PRIMARY KEY(guild_id,profile_id,digest)
+            );
         """)
         self.db.commit()
 
@@ -60,6 +67,7 @@ class Store:
         with self.db:
             self.db.execute("DELETE FROM watches WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
             self.db.execute("DELETE FROM known_bans WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
+            self.db.execute("DELETE FROM pending_alerts WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
 
     def update(self, guild_id, profile):
         profile_id = str(profile["id"])
@@ -72,12 +80,48 @@ class Store:
                                          (guild_id, profile_id, signature(ban)))
                 if result.rowcount:
                     new.append(ban)
+                    self.db.execute(
+                        """INSERT OR IGNORE INTO pending_alerts
+                        (guild_id,profile_id,digest,username,ban_json,fetched_at,queued_at)
+                        VALUES (?,?,?,?,?,?,?)""",
+                        (guild_id, profile_id, signature(ban),
+                         str(profile.get("username") or profile_id),
+                         json.dumps(ban, ensure_ascii=True),
+                         profile.get("fetched_at"),
+                         datetime.now(timezone.utc).isoformat())
+                    )
             self.db.execute(
                 "UPDATE watches SET username=?,last_checked=?,fetched_at=? WHERE guild_id=? AND profile_id=?",
                 (str(profile.get("username") or profile_id),
                  datetime.now(timezone.utc).isoformat(), profile.get("fetched_at"),
                  guild_id, profile_id))
         return new
+
+    def pending(self, limit=50):
+        return self.db.execute(
+            """SELECT * FROM pending_alerts
+               ORDER BY attempts,queued_at,guild_id,profile_id,digest LIMIT ?""", (limit,)
+        ).fetchall()
+
+    def pending_count(self, guild_id):
+        return self.db.execute(
+            "SELECT count(*) AS count FROM pending_alerts WHERE guild_id=?", (guild_id,)
+        ).fetchone()["count"]
+
+    def delivered(self, alert):
+        with self.db:
+            self.db.execute(
+                "DELETE FROM pending_alerts WHERE guild_id=? AND profile_id=? AND digest=?",
+                (alert["guild_id"], alert["profile_id"], alert["digest"])
+            )
+
+    def delivery_failed(self, alert, error):
+        with self.db:
+            self.db.execute(
+                """UPDATE pending_alerts SET attempts=attempts+1,last_error=?
+                   WHERE guild_id=? AND profile_id=? AND digest=?""",
+                (str(error)[:250], alert["guild_id"], alert["profile_id"], alert["digest"])
+            )
 
     def close(self):
         self.db.close()

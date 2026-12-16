@@ -12,10 +12,20 @@ Standalone Discord bot for a **private Rainbow Six Siege player watchlist** usin
 - `/check username`: read provider-reported ban record count and freshness (Manage Server permission)
 - `/refresh username`: manually reread the available Stats.cc profile with a 60-second per-user cooldown; no Ubisoft refresh and no modification of ban baselines (Manage Server permission)
 - `/setchannel channel`: set an alert channel (Manage Server permission)
-- `/status`: view bot monitoring configuration
+- `/status`: view bot monitoring configuration, stored data freshness, and queued alert count
 - `/testalert`: send a clearly labeled test embed to the configured alert channel (Manage Server permission; no Stats.cc lookup or database ban mutation)
 
 Records existing when you add a player are baselined and **will not trigger historical alerts**. Future newly observed records are compared using stable player profile IDs and deduplicated in SQLite. Scheduled alerts use black-and-gold Asgard embeds, with reason, timestamps, and an explicit statement that the record is not proof of an active or newly issued ban. New record **does not mean currently banned or newly issued**, and reported reasons must not be interpreted beyond the provider's text.
+
+## Durable alert delivery and freshness
+
+- Newly observed ban records are written to SQLite **together with** pending notification entries. A Discord send failure does not discard them.
+- A separate delivery worker retries outstanding notifications every **five minutes** (as long as the bot is running). Messages are only acknowledged after Discord accepts the send.
+- Delivery is **at least once**, not exactly once: a crash after Discord accepts a message but before the acknowledgement may produce a duplicate.
+- If the notification channel is not configured or the bot lacks permissions, pending alerts stay queued until the issue is fixed.
+- `/status` now reports pending alerts and flags stored Stats.cc `fetched_at` timestamps as **STALE** at 24 hours old. The last check is not proof that the provider data is current.
+- Existing SQLite watchlists are migrated in place; the new pending-alerts table is created automatically. **Records already marked as seen by previous versions cannot be recovered retroactively** if their notification was lost.
+- Keep Railway configured for **one replica** and a persistent `/data` volume to preserve this delivery queue.
 
 ## Testing Discord alerts
 
@@ -29,7 +39,7 @@ The automatic monitoring logic can be exercised without contacting Stats.cc or p
 python -m unittest discover -s tests -v
 ```
 
-The offline simulations cover old records being baselined, a new record being detected exactly once, player username changes, transient provider failures, mismatched profile IDs, and independent watchlists across Discord servers. Passing these tests does **not** prove live bans will be delivered promptly, because Stats.cc profile freshness is outside the bot's control.
+The offline simulations cover old records being baselined, a new record being detected exactly once, player username changes, transient provider failures, mismatched profile IDs, independent watchlists across Discord servers, queued delivery retry and database migration. Passing these tests does **not** prove live bans will be delivered promptly, because Stats.cc profile freshness is outside the bot's control.
 
 ## Cloud hosting
 
