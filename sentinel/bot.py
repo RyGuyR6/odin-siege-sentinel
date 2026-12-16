@@ -162,11 +162,11 @@ def create_bot():
         pending_count = store.pending_count(interaction.guild_id)
         stale = [f"{row['username']}: {freshness(row['fetched_at'])}" for row in rows
                  if not freshness(row["fetched_at"]).startswith("Fresh")]
-        detail = ("\\n".join(stale[:8]) if stale else "No stale profiles among stored timestamps.")
+        detail = ("\n".join(stale[:8]) if stale else "No stale profiles among stored timestamps.")
         await private(interaction,
                       f"Watching {len(rows)} players, polling every {poll_hours:g} hours. "
-                      f"Queued alerts: {pending_count}.\\n"
-                      f"Stats.cc data freshness (stale after 24h):\\n{detail}")
+                      f"Queued alerts: {pending_count}.\n"
+                      f"Stats.cc data freshness (stale after 24h):\n{detail}")
 
     @bot.tree.error
     async def command_error(interaction, error):
