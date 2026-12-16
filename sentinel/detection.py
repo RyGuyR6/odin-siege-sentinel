@@ -9,6 +9,7 @@ class Detection:
     username: str
     fetched_at: str | None
     new_records: tuple[dict, ...]
+    profile: dict
 
 async def scan_watch(api, store, row) -> Detection:
     """Read one saved profile ID and record previously unseen ban entries.
@@ -24,4 +25,5 @@ async def scan_watch(api, store, row) -> Detection:
         username=str(profile.get("username") or row["username"]),
         fetched_at=profile.get("fetched_at"),
         new_records=tuple(new_records),
+        profile=profile,
     )
