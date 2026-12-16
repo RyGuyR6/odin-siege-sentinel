@@ -20,6 +20,16 @@ Records existing when you add a player are baselined and **will not trigger hist
 
 After setting the alert channel with `/setchannel`, run `/testalert` as a server manager. The bot posts a gold **TEST ONLY** notification to that channel and replies privately to confirm delivery. This command does **not** simulate a player's ban, query Stats.cc, or modify saved ban records. The bot needs View Channel, Send Messages, and Embed Links permissions in the target channel.
 
+## Detection validation
+
+The automatic monitoring logic can be exercised without contacting Stats.cc or posting real Discord messages:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The offline simulations cover old records being baselined, a new record being detected exactly once, player username changes, transient provider failures, mismatched profile IDs, and independent watchlists across Discord servers. Passing these tests does **not** prove live bans will be delivered promptly, because Stats.cc profile freshness is outside the bot's control.
+
 ## Cloud hosting
 
 Railway hosting is supported via `railway.json`. See [Railway setup](docs/RAILWAY.md) for a persistent SQLite volume, secret environment variables, and deployment instructions. Deploy only after validating Stats.cc usage permissions; this is still a development preview.
