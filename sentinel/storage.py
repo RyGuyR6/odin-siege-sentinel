@@ -208,7 +208,7 @@ class Store:
         with self.db:
             self.db.execute(
                 """INSERT INTO monitor_health(guild_id,profile_id,last_failure,failure_count,last_error)
-                   VALUES (?,?,1,?)
+                   VALUES (?,?,?,1,?)
                    ON CONFLICT(guild_id,profile_id) DO UPDATE SET
                      last_failure=excluded.last_failure,
                      failure_count=monitor_health.failure_count+1, last_error=excluded.last_error""",
