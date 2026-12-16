@@ -2,7 +2,7 @@
 
 Standalone Discord bot for a **private Rainbow Six Siege player watchlist** using Stats.cc profile lookups.
 
-**Status: development preview — not deployed or validated live in Discord.** Stats.cc declined to provide a global individual-ban feed. This project **does not** implement a global feed or republish bulk ban events.
+**Status: development preview — Discord commands have been exercised in a user-hosted deployment, but simulated alert delivery and actual ban transitions still require testing.** Stats.cc declined to provide a global individual-ban feed. This project **does not** implement a global feed or republish bulk ban events.
 
 ## Commands
 
@@ -12,8 +12,13 @@ Standalone Discord bot for a **private Rainbow Six Siege player watchlist** usin
 - `/check username`: read provider-reported ban record count and freshness (Manage Server permission)
 - `/setchannel channel`: set an alert channel (Manage Server permission)
 - `/status`: view bot monitoring configuration
+- `/testalert`: send a clearly labeled test embed to the configured alert channel (Manage Server permission; no Stats.cc lookup or database ban mutation)
 
 Records existing when you add a player are baselined and **will not trigger historical alerts**. Future newly observed records are compared using stable player profile IDs and deduplicated in SQLite. New record **does not mean currently banned or newly issued**, and reported reasons must not be interpreted beyond the provider's text.
+
+## Testing Discord alerts
+
+After setting the alert channel with `/setchannel`, run `/testalert` as a server manager. The bot posts a gold **TEST ONLY** notification to that channel and replies privately to confirm delivery. This command does **not** simulate a player's ban, query Stats.cc, or modify saved ban records. The bot needs View Channel, Send Messages, and Embed Links permissions in the target channel.
 
 ## Cloud hosting
 
