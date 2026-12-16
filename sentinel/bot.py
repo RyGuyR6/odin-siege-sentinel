@@ -88,6 +88,41 @@ def create_bot():
         except (StatsCCError, httpx.HTTPError) as exc:
             await private(interaction, f"Lookup failed: {exc}")
 
+    @bot.tree.command(name="testalert", description="Send a harmless test alert to the configured channel")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    async def testalert(interaction: discord.Interaction):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this command in a server.")
+
+        channel_id = store.channel(interaction.guild_id)
+        if channel_id is None:
+            return await private(interaction, "Set an alert channel first with /setchannel.")
+
+        await interaction.response.defer(ephemeral=True)
+        channel = bot.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await bot.fetch_channel(channel_id)
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                return await private(interaction, "I cannot access the configured alert channel. Check channel permissions.")
+
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != interaction.guild_id:
+            return await private(interaction, "Configured alert channel is not a valid server text channel.")
+
+        embed = discord.Embed(
+            title="🛡️ Asgard Siege Sentinel — Test Alert",
+            description="This is a **test notification only**. No player has been banned.",
+            color=discord.Color.gold(),
+        )
+        embed.add_field(name="Status", value="Notification delivery successful", inline=False)
+        embed.set_footer(text="TEST ONLY • No Stats.cc request • No ban records changed")
+        try:
+            await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        except (discord.Forbidden, discord.HTTPException):
+            return await private(interaction, "Failed to send test alert. Confirm View Channel, Send Messages, and Embed Links permissions.")
+
+        await private(interaction, f"Test alert delivered to {channel.mention}.")
+
     @bot.tree.command(name="status", description="Show watchlist monitor status")
     async def status(interaction: discord.Interaction):
         if not interaction.guild_id:
