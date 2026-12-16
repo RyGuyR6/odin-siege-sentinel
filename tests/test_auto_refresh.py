@@ -65,7 +65,7 @@ class TestAutomaticRefresh(unittest.TestCase):
 
     def test_provider_cooldown_precheck(self):
         api = FakeAPI()
-        profile = {"id": "player-one", "updated_at": "2026-12-16T11:00:00Z"}
+        profile = {"id": "player-one", "updated_at": "2026-12-16T11:55:00Z"}
         self.assertEqual(self.run_update(api, profile, stale_hours=0), "provider-cooldown")
         self.assertEqual(api.calls, [])
 
