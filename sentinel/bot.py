@@ -11,6 +11,7 @@ from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
 from .alerts import ban_record_embed
+from .auto_refresh import maybe_auto_refresh
 from .detection import scan_watch
 from .freshness import freshness
 from .eligibility import eligible_wait, priority_refresh
@@ -27,6 +28,7 @@ def create_bot():
         raise RuntimeError("Set DISCORD_TOKEN and STATSCC_API_KEY in .env")
     guild_setting = os.getenv("DISCORD_GUILD_ID", "").strip()
     poll_hours = max(1.0, float(os.getenv("POLL_HOURS", "8")))
+    auto_refresh_enabled = os.getenv("AUTO_REFRESH_ENABLED", "true").strip().lower() in ("1", "true", "yes")
     store = Store(os.getenv("DATABASE_PATH", "sentinel.db"))
     api = StatsCC(key)
     bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
@@ -230,6 +232,11 @@ def create_bot():
                 log.debug("Profile %s checked: %s new record(s); %s",
                           row["profile_id"], len(detection.new_records),
                           freshness(detection.fetched_at))
+                result = await maybe_auto_refresh(
+                    api, store, detection.profile, enabled=auto_refresh_enabled
+                )
+                if result not in ("fresh-or-unknown", "disabled"):
+                    log.info("Auto refresh for %s: %s", row["profile_id"], result)
             except (StatsCCError, httpx.HTTPError, discord.HTTPException, ValueError) as exc:
                 log.warning("Profile check failed for %s: %s", row["profile_id"], exc)
 
