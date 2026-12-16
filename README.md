@@ -81,3 +81,35 @@ Keep `.env` and `sentinel.db` private. Restrict bot access and configure alerts 
 ## Stats.cc production application
 
 Use this repo's URL as the public project link. Request access to individual profile reads; an optional profile update scope is not used or verified by this code.
+
+
+## Automatic refresh and Free-plan protection (latest)
+
+The bot's community commands are public: /watch, /unwatch, /watchlist,
+/check, /refresh, /requestupdate, and /status. /setchannel and /testalert
+remain moderator-only.
+
+After normal watch scans (default: 8 hours), Sentinel can request an
+asynchronous Ubisoft profile update when the provider's updated_at is at
+least 24 hours old, its documented cooldown permits a refresh, and the local
+budget allows it. This reuses the already-fetched profile and does not make
+extra profile GET calls. Stats.cc can still reject requests for profiles that
+have an update queued, and a queued update is not yet completed.
+
+Conservative automatic refresh limits are **5 POST attempts per UTC day**,
+**100 per UTC month** and **one attempt per player per 24 hours**. Rejections
+consume an attempt. Budgets are persisted in SQLite and shared across
+Discord servers using the same bot instance.
+
+The automatic refresh feature is enabled by default. Set
+`AUTO_REFRESH_ENABLED=false` in Railway to disable it. Keep a persistent
+database volume and one Railway replica.
+
+These limits apply only to *automatic* refresh attempts. Regular polling
+and all manual user commands also count against Stats.cc's shared Free-plan
+quota (250/day, 5,000/month). As a result, the bot cannot guarantee the
+total quota won't be exhausted by a large watchlist or frequent manual use.
+Watch the usage dashboard and adjust POLL_HOURS if necessary.
+
+This does not enable a global individual-ban feed. Ban notification use
+remains subject to Stats.cc/Ubisoft permissions.
