@@ -17,7 +17,6 @@ def ban_record_embed(username: str, ban: dict, fetched_at: str | None) -> discor
     embed = discord.Embed(
         title="ᚨ  ASGARD SIEGE SENTINEL  ᚨ",
         description=(
-            "🛡️ **THE RAVEN'S WATCH**\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             "⚔️ **NEW BAN RECORD OBSERVED**\n"
             "A previously unseen Stats.cc record was found for a watched profile."
@@ -43,7 +42,6 @@ def test_alert_embed() -> discord.Embed:
     embed = discord.Embed(
         title="ᚨ  ASGARD SIEGE SENTINEL  ᚨ",
         description=(
-            "🛡️ **THE RAVEN'S WATCH**\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             "⚔️ **TEST SIGNAL — NO BAN EVENT**\n"
             "This notification checks Discord delivery and the Asgard appearance only."
