@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import json
+from urllib.parse import quote
 
 import discord
 import httpx
@@ -90,6 +91,28 @@ def create_bot():
             f"Deleted {len(deleted)} message(s) from {interaction.channel.mention}. "
             "This does not affect watched players, queued alerts, or bot settings."
         )
+
+    @bot.tree.command(name="search", description="Privately look up a Siege player and public account links")
+    @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
+    async def search(interaction: discord.Interaction, username: str):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this in a server.")
+        username = username.strip()
+        if not username or len(username) > 64:
+            return await private(interaction, "Enter a valid Ubisoft username.")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            profile = await api.get_profile(username)
+        except (StatsCCError, httpx.HTTPError, ValueError):
+            return await private(interaction, "Profile lookup failed. Check the username or try again later.")
+        name = str(profile.get("username") or username)
+        e = discord.Embed(title="ᚺ HEIMDALL | Player search", color=0xD4AF37)
+        e.add_field(name="Ubisoft username", value=discord.utils.escape_markdown(name)[:1024], inline=False)
+        e.add_field(name="Stats.cc profile ID", value=str(profile.get("id") or "Unavailable")[:1024], inline=False)
+        e.add_field(name="Public tracker search", value="[Search Stats.cc](https://stats.cc/siege)", inline=False)
+        e.add_field(name="Steam", value="[Search Steam community by username](https://steamcommunity.com/search/users/#text="+quote(name,safe="")+")\nUnverified search only. Matching names do not establish account ownership. No verified Steam link is available from the documented API.", inline=False)
+        e.set_footer(text="ASGARD SIEGE SENTINEL • Private lookup")
+        await interaction.followup.send(embed=e, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     @bot.tree.command(name="watch", description="Add player to community watchlist")
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
