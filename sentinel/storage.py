@@ -20,6 +20,11 @@ class Store:
               added_at TEXT NOT NULL, last_checked TEXT, fetched_at TEXT,
               PRIMARY KEY(guild_id,profile_id)
             );
+            CREATE TABLE IF NOT EXISTS monitor_health (
+              guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL,
+              last_success TEXT, last_failure TEXT, failure_count INTEGER NOT NULL DEFAULT 0,
+              last_error TEXT, PRIMARY KEY(guild_id,profile_id)
+            );
             CREATE TABLE IF NOT EXISTS known_bans (
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               PRIMARY KEY(guild_id,profile_id,digest)
@@ -77,6 +82,7 @@ class Store:
         with self.db:
             self.db.execute("DELETE FROM watches WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
             self.db.execute("DELETE FROM known_bans WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
+            self.db.execute("DELETE FROM monitor_health WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
             self.db.execute("DELETE FROM pending_alerts WHERE guild_id=? AND profile_id=?", (guild_id, profile_id))
 
     def update(self, guild_id, profile):
@@ -185,6 +191,47 @@ class Store:
                 (day, month, profile_id, now.isoformat())
             )
             return True
+
+    def monitor_success(self, guild_id, profile_id, now=None):
+        now = now or datetime.now(timezone.utc)
+        with self.db:
+            self.db.execute(
+                """INSERT INTO monitor_health(guild_id,profile_id,last_success,failure_count,last_error)
+                   VALUES (?,?,?,0,NULL)
+                   ON CONFLICT(guild_id,profile_id) DO UPDATE SET
+                     last_success=excluded.last_success, failure_count=0, last_error=NULL""",
+                (guild_id, profile_id, now.isoformat())
+            )
+
+    def monitor_failure(self, guild_id, profile_id, error, now=None):
+        now = now or datetime.now(timezone.utc)
+        with self.db:
+            self.db.execute(
+                """INSERT INTO monitor_health(guild_id,profile_id,last_failure,failure_count,last_error)
+                   VALUES (?,?,?,1,?)
+                   ON CONFLICT(guild_id,profile_id) DO UPDATE SET
+                     last_failure=excluded.last_failure,
+                     failure_count=monitor_health.failure_count+1, last_error=excluded.last_error""",
+                (guild_id, profile_id, now.isoformat(), str(error)[:180])
+            )
+
+    def monitor_health_for(self, guild_id):
+        rows = self.db.execute(
+            """SELECT w.username,w.profile_id,w.last_checked,w.fetched_at,
+                      h.last_success,h.last_failure,
+                      coalesce(h.failure_count,0) failure_count,h.last_error
+               FROM watches w LEFT JOIN monitor_health h
+                ON h.guild_id=w.guild_id AND h.profile_id=w.profile_id
+               WHERE w.guild_id=? ORDER BY w.username""", (guild_id,)
+        ).fetchall()
+        return rows
+
+    def auto_budget_usage(self, now=None):
+        now = now or datetime.now(timezone.utc)
+        day, month = now.date().isoformat(), now.strftime("%Y-%m")
+        day_count = self.db.execute("SELECT count(*) n FROM auto_refresh_budget WHERE day=?", (day,)).fetchone()["n"]
+        month_count = self.db.execute("SELECT count(*) n FROM auto_refresh_budget WHERE month=?", (month,)).fetchone()["n"]
+        return day_count, month_count
 
     def close(self):
         self.db.close()
