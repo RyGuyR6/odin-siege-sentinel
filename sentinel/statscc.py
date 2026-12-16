@@ -1,5 +1,6 @@
 """Stats.cc read-only profile client."""
 from urllib.parse import quote
+from datetime import datetime, timezone, timedelta
 import httpx
 
 BASE = "https://api.stats.cc/siege/v2/profiles"
@@ -10,6 +11,8 @@ class StatsCCError(Exception):
 class StatsCC:
     def __init__(self, key: str):
         self.key = key.strip()
+        self._update_config = None
+        self._update_config_at = None
 
     async def get_profile(self, identifier: str, by_id: bool = False) -> dict:
         # Usernames require percent-encoding; IDs are stable for polling.
@@ -30,6 +33,31 @@ class StatsCC:
         if not isinstance(data, dict) or not data.get("id"):
             raise StatsCCError("Unexpected Stats.cc response.")
         return data
+
+
+    async def update_intervals(self) -> tuple[int, int]:
+        """Fetch published cooldown constants; cache for 15 minutes. Config is quota-free."""
+        now = datetime.now(timezone.utc)
+        if (self._update_config is not None and self._update_config_at is not None
+                and now - self._update_config_at < timedelta(minutes=15)):
+            return self._update_config
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(
+                "https://api.stats.cc/siege/v2/config", headers={"x-api-key": self.key}
+            )
+        if response.status_code >= 400:
+            raise StatsCCError(f"Stats.cc config returned HTTP {response.status_code}")
+        try:
+            rules = response.json()["constants"]["profile_update"]
+            normal = int(rules["min_interval_seconds"])
+            priority = int(rules["priority_min_interval_seconds"])
+            if normal < 0 or priority < 0:
+                raise ValueError("negative interval")
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            raise StatsCCError("Stats.cc config did not include valid refresh intervals.") from exc
+        self._update_config = (normal, priority)
+        self._update_config_at = now
+        return self._update_config
 
     async def request_profile_update(self, profile_id: str) -> None:
         """Queue a Ubisoft refetch; 204 is accepted, not completed."""
