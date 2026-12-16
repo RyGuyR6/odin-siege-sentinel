@@ -12,7 +12,7 @@ class TestAsgardAlerts(unittest.TestCase):
         )
         self.assertEqual(embed.color.value, ASGARD_GOLD)
         self.assertIn("ASGARD", embed.title)
-        self.assertIn("RAVEN", embed.description)
+        self.assertNotIn("RAVEN", embed.description.upper())
         self.assertIn("NEW BAN RECORD OBSERVED", embed.description)
         self.assertTrue(any("tos-breach" in field.value for field in embed.fields))
         self.assertTrue(any("Not provided" in field.value for field in embed.fields))
@@ -22,6 +22,7 @@ class TestAsgardAlerts(unittest.TestCase):
     def test_test_embed_cannot_be_mistaken_for_real_alert(self):
         embed = test_alert_embed()
         self.assertEqual(embed.color.value, ASGARD_GOLD)
+        self.assertNotIn("RAVEN", embed.description.upper())
         self.assertIn("TEST SIGNAL", embed.description)
         self.assertIn("NO BAN EVENT", embed.description)
         self.assertIn("TEST ONLY", embed.footer.text)
