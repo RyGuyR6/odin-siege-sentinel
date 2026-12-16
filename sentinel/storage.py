@@ -27,6 +27,13 @@ class Store:
             CREATE TABLE IF NOT EXISTS profile_update_requests (
               profile_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS auto_refresh_attempts (
+              profile_id TEXT PRIMARY KEY, attempted_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS auto_refresh_budget (
+              day TEXT NOT NULL, month TEXT NOT NULL, profile_id TEXT NOT NULL,
+              attempted_at TEXT NOT NULL, PRIMARY KEY(day, profile_id)
+            );
             CREATE TABLE IF NOT EXISTS pending_alerts (
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               username TEXT NOT NULL, ban_json TEXT NOT NULL, fetched_at TEXT,
@@ -146,6 +153,38 @@ class Store:
                    ON CONFLICT(profile_id) DO UPDATE SET requested_at=excluded.requested_at""",
                 (profile_id, now.isoformat())
             )
+
+    def reserve_auto_refresh(self, profile_id, now=None, daily_limit=5, monthly_limit=100, min_hours=24):
+        """Atomically reserve conservative daily/monthly budget before a POST.
+
+        Attempts are counted regardless of API outcome. IDs are deduped across guilds.
+        """
+        now = now or datetime.now(timezone.utc)
+        day, month = now.date().isoformat(), now.strftime("%Y-%m")
+        with self.db:
+            prior = self.db.execute(
+                "SELECT attempted_at FROM auto_refresh_attempts WHERE profile_id=?", (profile_id,)
+            ).fetchone()
+            if prior and (now - datetime.fromisoformat(prior["attempted_at"])).total_seconds() < min_hours * 3600:
+                return False
+            day_count = self.db.execute(
+                "SELECT count(*) AS n FROM auto_refresh_budget WHERE day=?", (day,)
+            ).fetchone()["n"]
+            month_count = self.db.execute(
+                "SELECT count(*) AS n FROM auto_refresh_budget WHERE month=?", (month,)
+            ).fetchone()["n"]
+            if day_count >= daily_limit or month_count >= monthly_limit:
+                return False
+            self.db.execute(
+                "INSERT INTO auto_refresh_attempts VALUES (?,?) "
+                "ON CONFLICT(profile_id) DO UPDATE SET attempted_at=excluded.attempted_at",
+                (profile_id, now.isoformat())
+            )
+            self.db.execute(
+                "INSERT INTO auto_refresh_budget VALUES (?,?,?,?)",
+                (day, month, profile_id, now.isoformat())
+            )
+            return True
 
     def close(self):
         self.db.close()
