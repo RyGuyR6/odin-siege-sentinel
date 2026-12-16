@@ -105,7 +105,7 @@ def create_bot():
         row = store.by_name(interaction.guild_id, username)
         if row is None:
             return await private(interaction, "Add this player with /watch first.")
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=False)
         try:
             # Read-only: doesn't force Ubisoft to refresh the underlying profile.
             profile = await api.get_profile(row["profile_id"], by_id=True)
@@ -113,7 +113,7 @@ def create_bot():
                 return await private(interaction, "Stats.cc returned a different profile ID; no records changed.")
             bans = profile.get("bans") or []
             fetched = profile.get("fetched_at") or "unknown"
-            await private(
+            await public(
                 interaction,
                 f"{profile.get('username') or username}: {len(bans)} existing ban record(s). "
                 f"Stats.cc fetched_at: {fetched} ({freshness(fetched)}). "
@@ -135,11 +135,11 @@ def create_bot():
         wait = store.update_request_wait(row["profile_id"])
         if wait > 0:
             return await private(interaction, f"Already requested a refresh recently. Try again in {int(wait // 60) + 1} minutes.")
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=False)
         try:
             await api.request_profile_update(row["profile_id"])
             store.mark_update_requested(row["profile_id"])
-            await private(
+            await public(
                 interaction,
                 f"Ubisoft refresh queued for {row['username']}. This is not a completed refresh. "
                 "Stats.cc updates the profile asynchronously; use /refresh later to inspect its data. "
