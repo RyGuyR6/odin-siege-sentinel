@@ -53,6 +53,43 @@ def create_bot():
         store.set_channel(interaction.guild_id, channel.id)
         await private(interaction, f"Alert channel set to {channel.mention}.")
 
+    @bot.tree.command(name="clearchat", description="Delete recent messages from the configured watch channel")
+    @app_commands.checks.has_permissions(manage_messages=True)
+    async def clearchat(interaction: discord.Interaction,
+                        confirm: bool = False,
+                        amount: app_commands.Range[int, 1, 100] = 50):
+        if not interaction.guild_id or not isinstance(interaction.channel, discord.TextChannel):
+            return await private(interaction, "Use this command in a server text channel.")
+        configured = store.channel(interaction.guild_id)
+        if configured is None:
+            return await private(interaction, "First select your watch channel with /setchannel.")
+        if interaction.channel.id != configured:
+            return await private(interaction, "For safety, /clearchat only works in the configured watch channel.")
+        if not interaction.channel.permissions_for(interaction.guild.me).manage_messages:
+            return await private(interaction, "I need Manage Messages permission in this channel.")
+        if not interaction.channel.permissions_for(interaction.guild.me).read_message_history:
+            return await private(interaction, "I need Read Message History permission in this channel.")
+        if not confirm:
+            return await private(
+                interaction,
+                f"This will permanently delete up to {amount} recent messages from "
+                f"{interaction.channel.mention}, including other people's messages. "
+                "Run /clearchat with confirm:true to proceed."
+            )
+        await interaction.response.defer(ephemeral=True)
+        try:
+            deleted = await interaction.channel.purge(
+                limit=amount, reason=f"Asgard Sentinel clear requested by user {interaction.user.id}"
+            )
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            log.warning("Channel cleanup failed in guild %s: %s", interaction.guild_id, exc)
+            return await private(interaction, "Could not clear messages. Check my channel permissions and Railway logs.")
+        await private(
+            interaction,
+            f"Deleted {len(deleted)} message(s) from {interaction.channel.mention}. "
+            "This does not affect watched players, queued alerts, or bot settings."
+        )
+
     @bot.tree.command(name="watch", description="Add player to community watchlist")
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
     async def watch(interaction: discord.Interaction, username: str):
