@@ -119,6 +119,31 @@ def create_bot():
         except (StatsCCError, httpx.HTTPError, ValueError) as exc:
             await private(interaction, f"Profile lookup failed: {exc}")
 
+    @bot.tree.command(name="requestupdate", description="Queue a fresh Ubisoft fetch for a watched profile")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
+    async def requestupdate(interaction: discord.Interaction, username: str):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this in a server.")
+        row = store.by_name(interaction.guild_id, username)
+        if row is None:
+            return await private(interaction, "Add this player with /watch first.")
+        wait = store.update_request_wait(row["profile_id"])
+        if wait > 0:
+            return await private(interaction, f"Already requested a refresh recently. Try again in {int(wait // 60) + 1} minutes.")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await api.request_profile_update(row["profile_id"])
+            store.mark_update_requested(row["profile_id"])
+            await private(
+                interaction,
+                f"Ubisoft refresh queued for {row['username']}. This is not a completed refresh. "
+                "Stats.cc updates the profile asynchronously; use /refresh later to inspect its data. "
+                "No ban records or alert baselines were changed by this command."
+            )
+        except (StatsCCError, httpx.HTTPError) as exc:
+            await private(interaction, f"Unable to queue Ubisoft refresh: {exc}")
+
     @bot.tree.command(name="testalert", description="Send a harmless test alert to the configured channel")
     @app_commands.checks.has_permissions(manage_guild=True)
     async def testalert(interaction: discord.Interaction):

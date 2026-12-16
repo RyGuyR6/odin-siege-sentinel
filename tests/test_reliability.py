@@ -2,7 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from sentinel.storage import Store
 from sentinel.freshness import freshness
@@ -73,3 +73,19 @@ class TestFreshness(unittest.TestCase):
         self.assertTrue(freshness("2026-12-14T00:30:00Z",now=now).startswith("STALE"))
         self.assertTrue(freshness(None,now=now).startswith("Unknown"))
         self.assertTrue(freshness("garbled",now=now).startswith("Unknown"))
+
+class TestUpdateRequestCooldown(unittest.TestCase):
+    def test_persists_across_restart_and_is_profile_specific(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = str(Path(root) / "state.sqlite")
+            now = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
+            store = Store(path)
+            self.assertEqual(store.update_request_wait("one", now=now), 0)
+            store.mark_update_requested("one", now=now)
+            self.assertEqual(store.update_request_wait("one", now=now), 1800)
+            self.assertEqual(store.update_request_wait("two", now=now), 0)
+            store.close()
+            store = Store(path)
+            self.assertEqual(store.update_request_wait("one", now=now + timedelta(minutes=10)), 1200)
+            self.assertEqual(store.update_request_wait("one", now=now + timedelta(minutes=31)), 0)
+            store.close()

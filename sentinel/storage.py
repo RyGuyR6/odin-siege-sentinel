@@ -24,6 +24,9 @@ class Store:
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               PRIMARY KEY(guild_id,profile_id,digest)
             );
+            CREATE TABLE IF NOT EXISTS profile_update_requests (
+              profile_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS pending_alerts (
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               username TEXT NOT NULL, ban_json TEXT NOT NULL, fetched_at TEXT,
@@ -121,6 +124,27 @@ class Store:
                 """UPDATE pending_alerts SET attempts=attempts+1,last_error=?
                    WHERE guild_id=? AND profile_id=? AND digest=?""",
                 (str(error)[:250], alert["guild_id"], alert["profile_id"], alert["digest"])
+            )
+
+    def update_request_wait(self, profile_id, now=None, seconds=1800):
+        """Local, cross-guild cooldown; Stats.cc additionally enforces its own."""
+        now = now or datetime.now(timezone.utc)
+        row = self.db.execute(
+            "SELECT requested_at FROM profile_update_requests WHERE profile_id=?",
+            (profile_id,)
+        ).fetchone()
+        if row is None:
+            return 0
+        requested = datetime.fromisoformat(row["requested_at"])
+        return max(0, seconds - (now - requested).total_seconds())
+
+    def mark_update_requested(self, profile_id, now=None):
+        now = now or datetime.now(timezone.utc)
+        with self.db:
+            self.db.execute(
+                """INSERT INTO profile_update_requests(profile_id,requested_at) VALUES (?,?)
+                   ON CONFLICT(profile_id) DO UPDATE SET requested_at=excluded.requested_at""",
+                (profile_id, now.isoformat())
             )
 
     def close(self):
