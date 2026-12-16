@@ -15,6 +15,10 @@ Standalone Discord bot for a **private Rainbow Six Siege player watchlist** usin
 
 Records existing when you add a player are baselined and **will not trigger historical alerts**. Future newly observed records are compared using stable player profile IDs and deduplicated in SQLite. New record **does not mean currently banned or newly issued**, and reported reasons must not be interpreted beyond the provider's text.
 
+## Cloud hosting
+
+Railway hosting is supported via `railway.json`. See [Railway setup](docs/RAILWAY.md) for a persistent SQLite volume, secret environment variables, and deployment instructions. Deploy only after validating Stats.cc usage permissions; this is still a development preview.
+
 ## Local installation
 
 Requires Python 3.11+.
