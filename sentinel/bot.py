@@ -97,7 +97,6 @@ def create_bot():
             await private(interaction, f"Lookup failed: {exc}")
 
     @bot.tree.command(name="refresh", description="Recheck a watched player's available Stats.cc profile data")
-    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
     async def refresh(interaction: discord.Interaction, username: str):
         if not interaction.guild_id:
@@ -124,7 +123,6 @@ def create_bot():
             await private(interaction, f"Profile lookup failed: {exc}")
 
     @bot.tree.command(name="requestupdate", description="Queue a fresh Ubisoft fetch for a watched profile")
-    @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
     async def requestupdate(interaction: discord.Interaction, username: str):
         if not interaction.guild_id:
