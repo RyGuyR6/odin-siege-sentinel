@@ -9,6 +9,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
+from .detection import scan_watch
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
 
@@ -143,24 +144,23 @@ def create_bot():
         for row in store.watches():
             await asyncio.sleep(1.2)
             try:
-                profile = await api.get_profile(row["profile_id"], by_id=True)
-                new_bans = store.update(row["guild_id"], profile)
+                detection = await scan_watch(api, store, row)
                 channel_id = store.channel(row["guild_id"])
                 channel = bot.get_channel(channel_id) if channel_id else None
                 if not channel:
                     continue
-                for ban in new_bans:
-                    name = discord.utils.escape_markdown(str(profile.get("username") or row["username"]))
+                for ban in detection.new_records:
+                    name = discord.utils.escape_markdown(detection.username)
                     reason = discord.utils.escape_markdown(str(ban.get("reason") or "unspecified"))
                     created = str(ban.get("created_at") or "unknown")
-                    fetched = str(profile.get("fetched_at") or "unknown")
+                    fetched = str(detection.fetched_at or "unknown")
                     await channel.send(
                         f"🚨 **Newly observed ban record** — **{name}**\n"
                         f"Reason: {reason}\nRecord date: {created}\nSource fetched_at: {fetched}\n"
                         "This does not prove an active or newly issued ban.",
                         allowed_mentions=discord.AllowedMentions.none()
                     )
-            except (StatsCCError, httpx.HTTPError, discord.HTTPException) as exc:
+            except (StatsCCError, httpx.HTTPError, discord.HTTPException, ValueError) as exc:
                 log.warning("Profile check failed for %s: %s", row["profile_id"], exc)
 
     @monitor.before_loop
