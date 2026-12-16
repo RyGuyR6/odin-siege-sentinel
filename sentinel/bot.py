@@ -9,6 +9,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
+from .alerts import ban_record_embed
 from .detection import scan_watch
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
@@ -89,6 +90,33 @@ def create_bot():
         except (StatsCCError, httpx.HTTPError) as exc:
             await private(interaction, f"Lookup failed: {exc}")
 
+    @bot.tree.command(name="refresh", description="Recheck a watched player's available Stats.cc profile data")
+    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
+    async def refresh(interaction: discord.Interaction, username: str):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this in a server.")
+        row = store.by_name(interaction.guild_id, username)
+        if row is None:
+            return await private(interaction, "Add this player with /watch first.")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            # Read-only: doesn't force Ubisoft to refresh the underlying profile.
+            profile = await api.get_profile(row["profile_id"], by_id=True)
+            if str(profile["id"]) != str(row["profile_id"]):
+                return await private(interaction, "Stats.cc returned a different profile ID; no records changed.")
+            bans = profile.get("bans") or []
+            fetched = profile.get("fetched_at") or "unknown"
+            await private(
+                interaction,
+                f"{profile.get('username') or username}: {len(bans)} existing ban record(s). "
+                f"Stats.cc fetched_at: {fetched}. "
+                "This only rereads stored Stats.cc data; it does not force a Ubisoft refresh "
+                "or update the watchlist's ban baseline."
+            )
+        except (StatsCCError, httpx.HTTPError, ValueError) as exc:
+            await private(interaction, f"Profile lookup failed: {exc}")
+
     @bot.tree.command(name="testalert", description="Send a harmless test alert to the configured channel")
     @app_commands.checks.has_permissions(manage_guild=True)
     async def testalert(interaction: discord.Interaction):
@@ -150,14 +178,8 @@ def create_bot():
                 if not channel:
                     continue
                 for ban in detection.new_records:
-                    name = discord.utils.escape_markdown(detection.username)
-                    reason = discord.utils.escape_markdown(str(ban.get("reason") or "unspecified"))
-                    created = str(ban.get("created_at") or "unknown")
-                    fetched = str(detection.fetched_at or "unknown")
                     await channel.send(
-                        f"🚨 **Newly observed ban record** — **{name}**\n"
-                        f"Reason: {reason}\nRecord date: {created}\nSource fetched_at: {fetched}\n"
-                        "This does not prove an active or newly issued ban.",
+                        embed=ban_record_embed(detection.username, ban, detection.fetched_at),
                         allowed_mentions=discord.AllowedMentions.none()
                     )
             except (StatsCCError, httpx.HTTPError, discord.HTTPException, ValueError) as exc:
