@@ -115,6 +115,23 @@ This does not enable a global individual-ban feed. Ban notification use
 remains subject to Stats.cc/Ubisoft permissions.
 
 
+## Clear recent watch-channel messages
+
+Use `/clearchat confirm:true amount:50` in the configured alert
+channel to delete up to 50 recent messages (choose 1–100). This includes
+messages posted by other members, so deleting them cannot be undone.
+`/clearchat` without `confirm:true` only displays a warning and deletes
+nothing.
+
+Only members with **Manage Messages** can run this command. The bot also
+needs **Manage Messages** and **Read Message History** in that channel.
+It cannot clear arbitrary server channels; configure the permitted channel
+with `/setchannel` (Manage Server required).
+
+The command deletes Discord messages, not the SQLite watchlist, queued
+alerts, scheduled monitoring, or configuration. For larger histories,
+run it again. Discord may delete older messages individually.
+
 ## Monitoring dashboard and diagnostics
 
 Run `/health` (public) to see whether the scanning and delivery tasks are
