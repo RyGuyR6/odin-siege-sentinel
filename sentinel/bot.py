@@ -92,6 +92,36 @@ def create_bot():
             "This does not affect watched players, queued alerts, or bot settings."
         )
 
+    @bot.tree.command(name="profiledebug", description="Inspect account-link field structure for your own test profile")
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
+    async def profiledebug(interaction: discord.Interaction, username: str):
+        if not interaction.guild_id:
+            return await private(interaction, "Use this in a server.")
+        username = username.strip()
+        if not username or len(username) > 64:
+            return await private(interaction, "Enter a valid Ubisoft username.")
+        await interaction.response.defer(ephemeral=True)
+        try:
+            profile = await api.get_profile(username)
+        except (StatsCCError, httpx.HTTPError, ValueError):
+            return await private(interaction, "Profile lookup failed.")
+        # Report schema only: never expose raw identifiers, URLs, tokens or account data.
+        def shape(value, depth=0):
+            if depth >= 3:
+                return type(value).__name__
+            if isinstance(value, dict):
+                return {k: shape(v, depth+1) for k,v in list(value.items())[:15]
+                        if k in {"steam", "steam_id", "steamid", "steamid64", "steam_id64",
+                                 "platform", "type", "url", "id", "username", "name", "provider",
+                                 "profile_url", "value", "profile_id", "public", "verified"}}
+            if isinstance(value, list):
+                return {"count": len(value), "sample_shape": shape(value[0], depth+1) if value else None}
+            return type(value).__name__
+        fields = ("socials", "platform_profiles", "linked_profile_ids", "steam", "steam_id", "steamid64", "steam_id64")
+        report = {k: shape(profile[k]) if k in profile else "absent" for k in fields}
+        await private(interaction, "Account-link schema (values omitted):\n"+json.dumps(report, indent=2)[:1700])
+
     @bot.tree.command(name="search", description="Privately look up a Siege player and public account links")
     @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
     async def search(interaction: discord.Interaction, username: str):
