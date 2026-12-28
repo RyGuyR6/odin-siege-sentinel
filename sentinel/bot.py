@@ -19,6 +19,7 @@ from .eligibility import eligible_wait, priority_refresh
 from .health import monitor_line, quota_summary, short_age
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
+from .sensitivity_ui import SensView, register_sens_commands
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ def create_bot():
     store = Store(os.getenv("DATABASE_PATH", "sentinel.db"))
     api = StatsCC(key)
     bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
+    register_sens_commands(bot)
 
     async def private(interaction, message):
         if interaction.response.is_done():
@@ -408,6 +410,7 @@ def create_bot():
             deliver_alerts.start()
 
     async def setup_hook():
+        bot.add_view(SensView())
         if guild_setting:
             guild = discord.Object(id=int(guild_setting))
             bot.tree.copy_global_to(guild=guild)
