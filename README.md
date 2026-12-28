@@ -154,3 +154,15 @@ notification, failed delivery, restart, acknowledgement, and
 deduplication—without sending Discord messages or using real player data.
 Passing those tests does not prove real ban transitions or live Discord
 delivery timing.
+
+
+## Asgard Sensitivity Lab (PC mouse)
+
+- `/sens` opens the calculator privately. `/sens-panel` posts persistent buttons for Calculate ADS, Convert DPI and Calibrate (Manage Server permission).
+- The standalone web calculator is in `docs/sens-lab/index.html` with `sens.mjs`; serve the folder via static HTTP or publish it via a static site host. It is not automatically hosted by the Discord bot.
+- Default sample: 800 DPI, 6/6, 90 vertical FOV, 4:3, both multipliers 0.02.
+- Modern config: `MouseSensitivityMultiplierUnit` controls hipfire; `ADSMouseMultiplierUnit` controls ADS. `XFactorAiming` is the legacy term.
+- Center-screen (0%) matching, horizontal screen-edge (100%) matching, and equal-angle rotation matching are distinct. Results show theoretical decimals and nearest integer without silently clamping.
+- Historical Y5S3 published optic FOV ratios (1x .90, 2.5x .42) are **not current-game measurements**. Reports of 2.5x changes in Y9S1 make firing-range calibration important. The calibration feature uses measured hipfire and ADS cm/360 with a shared reference ADS value, assuming linear ADS scaling. For center/edge the web still assumes published FOV ratios even after measured angular calibration.
+- Formula sources: [Ubisoft Y5S3 ADS guide](https://www.ubisoft.com/en-gb/game/rainbow-six/siege/news-updates/3IMlDGlaRFgdvQNq3BOSFv), [Ubisoft hipfire input](https://www.ubisoft.com/en-us/game/rainbow-six/siege/news-updates/6kY6b5JByBY3P6vQWWinla/fov-and-input-sensitivity), [community conversion and modern multiplier notes](https://kurtextrem.de/ads.html). Hipfire absolute yaw is community-measured (0.00572957795 degrees/count per slider step at multiplier .02). Verify rounding and slider limits in game.
+- No Stats.cc or AI requests, no player database changes, no automatic config editing.
