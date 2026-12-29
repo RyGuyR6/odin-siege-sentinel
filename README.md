@@ -166,3 +166,18 @@ delivery timing.
 - Historical Y5S3 published optic FOV ratios (1x .90, 2.5x .42) are **not current-game measurements**. Reports of 2.5x changes in Y9S1 make firing-range calibration important. The calibration feature uses measured hipfire and ADS cm/360 with a shared reference ADS value, assuming linear ADS scaling. For center/edge the web still assumes published FOV ratios even after measured angular calibration.
 - Formula sources: [Ubisoft Y5S3 ADS guide](https://www.ubisoft.com/en-gb/game/rainbow-six/siege/news-updates/3IMlDGlaRFgdvQNq3BOSFv), [Ubisoft hipfire input](https://www.ubisoft.com/en-us/game/rainbow-six/siege/news-updates/6kY6b5JByBY3P6vQWWinla/fov-and-input-sensitivity), [community conversion and modern multiplier notes](https://kurtextrem.de/ads.html). Hipfire absolute yaw is community-measured (0.00572957795 degrees/count per slider step at multiplier .02). Verify rounding and slider limits in game.
 - No Stats.cc or AI requests, no player database changes, no automatic config editing.
+
+
+## Username screening (opt-in, manager-only)
+
+This feature screens user-supplied Ubisoft-name candidates against Stats.cc's documented non-forced PC Siege profile search. It is **disabled by default**. Confirm with Stats.cc that the application's approved description and unrestricted profile access cover this use before setting `NAME_CHECK_ENABLED=true`. Sandbox restrictions can make search results empty. Never treat a missing profile as an available or claimable Ubisoft username; reserved names, other games, hidden profiles and stale data are not covered. Ubisoft account management is the final confirmation.
+
+- `/name-panel`: post persistent Check names and Upload instructions buttons.
+- `/namecheck username`: privately check a single candidate.
+- `/namebulk names`: attach a UTF-8 `.txt` file, one candidate per line (commas also supported). Maximum 64 KiB and 3,000 supported unique names.
+- Case-insensitive exact current-name matches only; prefix matches and aliases do not count. Unsupported local input patterns are reported, not represented as official Ubisoft validity checks.
+- Up to 25 candidates per run; 50 requests/day and 750/month as a feature-only shared ceiling (UTC), persisted in SQLite. One active batch at a time. Calls are paced and stop on provider errors, 429s or a provider remaining quota of 25 or fewer; cooldown persists. Other Sentinel features use the same API quota, so these limits do not guarantee a total application budget. No forced Ubisoft searches.
+- Results are private Discord messages with attribution, not bulk provider exports. If a batch stops, only the remaining **unchecked user-supplied names** are attached as a text file; re-upload later. No provider profiles, names, or lookup results are stored by this feature. Only counters and cooldown are stored. Discord receives the submitted names and private response, and Stats.cc receives the queried candidate. Respect the provider's approved-use and privacy requirements; add this data flow to the server's privacy notice before enabling.
+- [Stats.cc search reference](https://developers.stats.cc/docs/reference/search-profiles), [developer terms](https://developers.stats.cc/terms), [Ubisoft account username help](https://www.ubisoft.com/en-gb/help/article/000077823/000077823).
+
+Run `python -m unittest discover -s tests -v` for offline tests.

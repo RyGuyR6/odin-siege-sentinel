@@ -20,6 +20,7 @@ from .health import monitor_line, quota_summary, short_age
 from .statscc import StatsCC, StatsCCError
 from .storage import Store
 from .sensitivity_ui import SensView, register_sens_commands
+from .namecheck_ui import register_name_commands
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ def create_bot():
     api = StatsCC(key)
     bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
     register_sens_commands(bot)
+    name_enabled = os.getenv("NAME_CHECK_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+    name_view = register_name_commands(bot, api, store, name_enabled)
 
     async def private(interaction, message):
         if interaction.response.is_done():
@@ -411,6 +414,7 @@ def create_bot():
 
     async def setup_hook():
         bot.add_view(SensView())
+        bot.add_view(name_view)
         if guild_setting:
             guild = discord.Object(id=int(guild_setting))
             bot.tree.copy_global_to(guild=guild)

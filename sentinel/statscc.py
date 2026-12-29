@@ -35,6 +35,19 @@ class StatsCC:
         return data
 
 
+
+    async def search_name(self, username: str):
+        """Non-forced documented PC profile prefix search; do not fetch full profiles."""
+        async with httpx.AsyncClient(timeout=8) as client:
+            response = await client.get(
+                f"{BASE}/search",
+                params={"username": username, "platform": "pc",
+                        "include_aliases": "false", "force": "false", "limit": 100},
+                headers={"x-api-key": self.key},
+            )
+        # Return status and quota headers even when the request was rejected.
+        return response.status_code, response.json() if response.status_code == 200 else None, response.headers
+
     async def update_intervals(self) -> tuple[int, int]:
         """Fetch published cooldown constants; cache for 15 minutes. Config is quota-free."""
         now = datetime.now(timezone.utc)
