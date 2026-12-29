@@ -39,6 +39,12 @@ class Store:
               day TEXT NOT NULL, month TEXT NOT NULL, profile_id TEXT NOT NULL,
               attempted_at TEXT NOT NULL, PRIMARY KEY(day, profile_id)
             );
+            CREATE TABLE IF NOT EXISTS name_lookup_budget (
+              day TEXT PRIMARY KEY, attempts INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS name_lookup_pause (
+              id INTEGER PRIMARY KEY CHECK(id=1), until_epoch REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS pending_alerts (
               guild_id INTEGER NOT NULL, profile_id TEXT NOT NULL, digest TEXT NOT NULL,
               username TEXT NOT NULL, ban_json TEXT NOT NULL, fetched_at TEXT,
@@ -232,6 +238,26 @@ class Store:
         day_count = self.db.execute("SELECT count(*) n FROM auto_refresh_budget WHERE day=?", (day,)).fetchone()["n"]
         month_count = self.db.execute("SELECT count(*) n FROM auto_refresh_budget WHERE month=?", (month,)).fetchone()["n"]
         return day_count, month_count
+
+    def reserve_name_lookup(self, now=None, daily_limit=50, monthly_limit=750):
+        """Persist name-feature-only allowance across restarts; reserve before request."""
+        now = now or datetime.now(timezone.utc)
+        day, month = now.date().isoformat(), now.strftime("%Y-%m")
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            pause = self.db.execute("SELECT until_epoch FROM name_lookup_pause WHERE id=1").fetchone()
+            if pause and pause["until_epoch"] > now.timestamp():
+                return False
+            row = self.db.execute("SELECT attempts FROM name_lookup_budget WHERE day=?", (day,)).fetchone()
+            total = self.db.execute("SELECT coalesce(sum(attempts),0) n FROM name_lookup_budget WHERE day LIKE ?", (month+"-%",)).fetchone()["n"]
+            if (row and row["attempts"] >= daily_limit) or total >= monthly_limit:
+                return False
+            self.db.execute("INSERT INTO name_lookup_budget VALUES (?,1) ON CONFLICT(day) DO UPDATE SET attempts=attempts+1", (day,))
+            return True
+
+    def block_name_lookup(self, until_epoch):
+        with self.db:
+            self.db.execute("INSERT INTO name_lookup_pause VALUES (1,?) ON CONFLICT(id) DO UPDATE SET until_epoch=max(until_epoch,excluded.until_epoch)", (until_epoch,))
 
     def close(self):
         self.db.close()
